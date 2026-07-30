@@ -4,8 +4,12 @@ import unicodedata
 from app.providers.base import ClassifierProvider
 from app.schemas.complaint import (
     Categoria,
-    ComplaintAnalysis,
+    ExternalMention,
     Produto,
+    ProviderComplaintAnalysis,
+    RiskAssessment,
+    RiskLevel,
+    RiskSignals,
     Sentimento,
     Urgencia,
 )
@@ -24,14 +28,15 @@ def _contains(text: str, *terms: str) -> bool:
 class MockClassifierProvider(ClassifierProvider):
     name = "mock"
 
-    async def classify(self, text: str) -> ComplaintAnalysis:
+    async def classify(self, text: str) -> ProviderComplaintAnalysis:
         normalized = _normalize(text)
-        return ComplaintAnalysis(
+        return ProviderComplaintAnalysis(
             categoria=self._category(normalized),
             produto=self._product(normalized),
             sentimento=self._sentiment(normalized),
             urgencia=self._urgency(normalized),
             resumo=self._summary(text),
+            risco=self._risk(normalized),
         )
 
     @staticmethod
@@ -104,3 +109,142 @@ class MockClassifierProvider(ClassifierProvider):
         first_letter_lower = clean_text[:1].lower() + clean_text[1:]
         return f"Cliente relata que {first_letter_lower.rstrip('.') }."
 
+    @staticmethod
+    def _risk(text: str) -> RiskAssessment:
+        fraud_detected = _contains(
+            text,
+            "fraude",
+            "nao reconhec",
+            "clonad",
+        )
+        critical_fraud = _contains(
+            text,
+            "conta invadida",
+            "todo meu dinheiro",
+            "cartao clonado",
+        )
+        central_bank_mentioned = _contains(text, "banco central", "bacen")
+        procon_mentioned = _contains(text, "procon")
+        legal_action_mentioned = _contains(
+            text,
+            "acao judicial",
+            "processo judicial",
+            "processar",
+        )
+        explicit_legal_risk = _contains(
+            text,
+            "violacao legal",
+            "violacao de lei",
+            "descumprimento de lei",
+            "descumprimento contratual",
+            "responsabilidade juridica",
+        )
+        critical_financial_risk = _contains(
+            text,
+            "todo meu dinheiro",
+            "perda total",
+        )
+        high_financial_risk = _contains(
+            text,
+            "prejuizo",
+            "dinheiro sumiu",
+            "perdi dinheiro",
+        )
+        medium_financial_risk = _contains(
+            text,
+            "cobranca",
+            "fatura",
+            "saldo",
+            "valor",
+        )
+        reputational_risk = _contains(
+            text,
+            "imprensa",
+            "redes sociais",
+            "publicar",
+            "expor o banco",
+        )
+        critical_privacy_risk = _contains(
+            text,
+            "vazamento",
+            "dados expostos",
+            "dados foram expostos",
+            "senha vazada",
+        )
+        high_privacy_risk = _contains(
+            text,
+            "lgpd",
+            "dados pessoais",
+            "privacidade",
+            "conta invadida",
+        )
+
+        if critical_fraud:
+            fraud_level = RiskLevel.CRITICO
+        elif fraud_detected:
+            fraud_level = RiskLevel.ALTO
+        else:
+            fraud_level = RiskLevel.BAIXO
+
+        if central_bank_mentioned:
+            regulatory_level = RiskLevel.CRITICO
+        elif procon_mentioned or explicit_legal_risk:
+            regulatory_level = RiskLevel.ALTO
+        else:
+            regulatory_level = RiskLevel.BAIXO
+
+        if critical_financial_risk:
+            financial_level = RiskLevel.CRITICO
+        elif high_financial_risk:
+            financial_level = RiskLevel.ALTO
+        elif medium_financial_risk:
+            financial_level = RiskLevel.MEDIO
+        else:
+            financial_level = RiskLevel.BAIXO
+
+        if critical_privacy_risk:
+            privacy_level = RiskLevel.CRITICO
+        elif high_privacy_risk:
+            privacy_level = RiskLevel.ALTO
+        else:
+            privacy_level = RiskLevel.BAIXO
+
+        factors: list[str] = []
+        if fraud_detected or critical_fraud:
+            factors.append("Possível fraude ou transação não reconhecida")
+        if central_bank_mentioned or procon_mentioned:
+            factors.append("Menção a órgão regulador ou de defesa do consumidor")
+        if high_financial_risk or critical_financial_risk:
+            factors.append("Possível prejuízo financeiro relevante")
+        if reputational_risk:
+            factors.append("Possível exposição pública")
+        if high_privacy_risk or critical_privacy_risk:
+            factors.append("Possível incidente de privacidade")
+        if explicit_legal_risk:
+            factors.append("Risco jurídico explícito")
+        if legal_action_mentioned:
+            factors.append("Ação judicial mencionada")
+
+        external_mentions: list[ExternalMention] = []
+        if central_bank_mentioned:
+            external_mentions.append(ExternalMention.BANCO_CENTRAL)
+        if procon_mentioned:
+            external_mentions.append(ExternalMention.PROCON)
+        if legal_action_mentioned:
+            external_mentions.append(ExternalMention.ACAO_JUDICIAL)
+
+        return RiskAssessment(
+            fraude=fraud_level,
+            regulatorio=regulatory_level,
+            financeiro=financial_level,
+            reputacional=(
+                RiskLevel.ALTO if reputational_risk else RiskLevel.BAIXO
+            ),
+            privacidade=privacy_level,
+            fatores_detectados=factors,
+            evidencias=[],
+            sinais_detectados=RiskSignals(
+                risco_juridico_explicito=explicit_legal_risk,
+                mencoes_externas=external_mentions,
+            ),
+        )

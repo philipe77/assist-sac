@@ -39,6 +39,20 @@ async def test_analyzes_complaint_with_controlled_taxonomy(
     assert payload["analysis"]["produto"] == "Cartão de Crédito"
     assert payload["analysis"]["sentimento"] == "Crítico"
     assert payload["analysis"]["urgencia"] == "Alta"
+    assert payload["analysis"]["risco"]["nivel_geral"] == "Alto"
+    assert payload["analysis"]["risco"]["fraude"] == "Alto"
+    assert payload["analysis"]["risco"]["evidencias"] == []
+    assert payload["analysis"]["escalacao"] == {
+        "necessaria": True,
+        "nivel": "Prioritária",
+        "destino": "Prevenção a Fraudes",
+        "motivos": [
+            "Risco de fraude alto",
+            "Ausência de política aplicável",
+        ],
+        "regra_acionada": "ESC-006",
+        "revisao_humana": True,
+    }
     assert payload["metadata"]["provider"] == "mock"
     UUID(payload["metadata"]["request_id"])
 
@@ -53,6 +67,7 @@ async def test_mock_is_deterministic(client: AsyncClient) -> None:
     assert first["analysis"] == second["analysis"]
     assert first["analysis"]["produto"] == "Pix"
     assert first["analysis"]["categoria"] == "Falha Operacional"
+    assert first["analysis"]["escalacao"]["regra_acionada"] == "ESC-007"
 
 
 @pytest.mark.asyncio

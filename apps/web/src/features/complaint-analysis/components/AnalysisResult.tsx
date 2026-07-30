@@ -1,7 +1,9 @@
 import { Badge } from "../../../shared/components/Badge";
 import type { ComplaintAnalysisResponse } from "../types/complaintAnalysis.types";
 import { AnalysisCards } from "./AnalysisCards";
+import { EscalationPanel } from "./EscalationPanel";
 import { JsonViewer } from "./JsonViewer";
+import { RiskAnalysisPanel } from "./RiskAnalysisPanel";
 
 interface AnalysisResultProps {
   result: ComplaintAnalysisResponse;
@@ -49,6 +51,8 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
             {result.analysis.resumo}
           </p>
         </div>
+        <RiskAnalysisPanel risk={result.analysis.risco} />
+        <EscalationPanel decision={result.analysis.escalacao} />
         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-400">
           <span>Processado em {processedAt}</span>
           <span title={result.metadata.request_id}>
@@ -61,4 +65,3 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
     </div>
   );
 }
-

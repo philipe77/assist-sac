@@ -77,10 +77,17 @@ curl -X POST http://localhost:8000/api/v1/complaints/analyze \
 
 ### Providers
 
-O provider `bedrock` é o padrão. Ele usa o Amazon Nova Lite e aplica o guardrail
-do FinGuard tanto à entrada quanto à saída. O provider `mock` continua disponível
-para desenvolvimento e testes isolados, selecionando
+O provider `bedrock` é o padrão. Ele usa o Amazon Nova Lite para triar a
+reclamação, avaliar cinco dimensões de risco e identificar sinais estruturados.
+O guardrail do FinGuard é aplicado tanto à entrada quanto à saída. O provider
+`mock` continua disponível para desenvolvimento e testes isolados, selecionando
 `CLASSIFIER_PROVIDER=mock`.
+
+O modelo não decide a escalação. O backend recalcula o risco geral pelo maior
+nível entre as dimensões e aplica uma matriz determinística. Como o MVP ainda
+não possui RAG, os providers retornam `evidencias: []`; a ausência de política
+aplicável gera revisão humana normal pela regra `ESC-007`, salvo quando uma
+regra de maior prioridade já tiver sido acionada.
 
 Configuração do AWS Bedrock em `api/.env`:
 
@@ -162,7 +169,8 @@ A API recebe:
 }
 ```
 
-E retorna a classificação acompanhada de metadados rastreáveis:
+E retorna a triagem, a análise de risco, a escalação calculada e metadados
+rastreáveis:
 
 ```json
 {
@@ -171,7 +179,34 @@ E retorna a classificação acompanhada de metadados rastreáveis:
     "produto": "Cartão de Crédito",
     "sentimento": "Crítico",
     "urgencia": "Alta",
-    "resumo": "Cliente relata cobrança não reconhecida."
+    "resumo": "Cliente relata cobrança não reconhecida.",
+    "risco": {
+      "fraude": "Alto",
+      "regulatorio": "Baixo",
+      "financeiro": "Médio",
+      "reputacional": "Baixo",
+      "privacidade": "Baixo",
+      "fatores_detectados": [
+        "Possível fraude ou transação não reconhecida"
+      ],
+      "evidencias": [],
+      "sinais_detectados": {
+        "risco_juridico_explicito": false,
+        "mencoes_externas": []
+      },
+      "nivel_geral": "Alto"
+    },
+    "escalacao": {
+      "necessaria": true,
+      "nivel": "Prioritária",
+      "destino": "Prevenção a Fraudes",
+      "motivos": [
+        "Risco de fraude alto",
+        "Ausência de política aplicável"
+      ],
+      "regra_acionada": "ESC-006",
+      "revisao_humana": true
+    }
   },
   "metadata": {
     "request_id": "550e8400-e29b-41d4-a716-446655440000",
@@ -180,6 +215,25 @@ E retorna a classificação acompanhada de metadados rastreáveis:
   }
 }
 ```
+
+### Matriz de escalação
+
+As regras são avaliadas nesta ordem:
+
+| Prioridade | Regra | Condição | Nível | Destino |
+| --- | --- | --- | --- | --- |
+| 1 | ESC-003 | Privacidade crítica | Imediata | Segurança da Informação |
+| 2 | ESC-001 | Fraude crítica | Imediata | Prevenção a Fraudes |
+| 3 | ESC-002 | Regulatório crítico | Imediata | Compliance |
+| 4 | ESC-004 | Risco jurídico explícito | Prioritária | Jurídico |
+| 5 | ESC-005 | Banco Central, Procon ou ação judicial | Prioritária | Ouvidoria |
+| 6 | ESC-006 | Outro risco alto ou crítico | Prioritária | Área correspondente |
+| 7 | ESC-007 | Ausência de política aplicável | Normal | Atendimento Especializado |
+| 8 | ESC-008 | Somente riscos baixos ou médios, com evidência | Sem escalação | — |
+
+Na `ESC-006`, o backend escolhe primeiro a maior severidade e desempata por
+privacidade, fraude, regulatório, financeiro e reputacional. Risco financeiro
+vai para Atendimento Especializado e risco reputacional para Ouvidoria.
 
 Erros seguem o formato:
 

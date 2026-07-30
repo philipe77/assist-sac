@@ -12,11 +12,30 @@ from app.core.errors import (
     ProviderUnavailableError,
 )
 from app.providers.base import ClassifierProvider
-from app.schemas.complaint import ComplaintAnalysis
+from app.schemas.complaint import ProviderComplaintAnalysis
 
-SYSTEM_PROMPT = """Você classifica reclamações de instituições financeiras.
-Responda exclusivamente com um objeto JSON válido, sem markdown, contendo:
-categoria, produto, sentimento, urgencia e resumo.
+SYSTEM_PROMPT = """Você avalia reclamações de instituições financeiras.
+Responda exclusivamente com um objeto JSON válido, sem markdown, no formato:
+{
+  "categoria": "...",
+  "produto": "...",
+  "sentimento": "...",
+  "urgencia": "...",
+  "resumo": "...",
+  "risco": {
+    "fraude": "...",
+    "regulatorio": "...",
+    "financeiro": "...",
+    "reputacional": "...",
+    "privacidade": "...",
+    "fatores_detectados": ["..."],
+    "evidencias": [],
+    "sinais_detectados": {
+      "risco_juridico_explicito": false,
+      "mencoes_externas": ["..."]
+    }
+  }
+}
 
 Valores permitidos:
 - categoria: Cobrança Indevida; Fraude/Transação Não Reconhecida; Atendimento;
@@ -25,9 +44,18 @@ Valores permitidos:
   Seguro; Investimentos; Outros
 - sentimento: Positivo; Neutro; Negativo; Crítico
 - urgencia: Baixa; Média; Alta; Crítica
+- fraude, regulatorio, financeiro, reputacional e privacidade:
+  Baixo; Médio; Alto; Crítico
+- mencoes_externas: Banco Central; Procon; Ação judicial
 
 O resumo deve ser objetivo, em português, e ter no máximo 300 caracteres.
-Não inclua dados ou campos que não estejam no texto enviado."""
+Liste somente fatores observáveis no texto.
+Marque risco_juridico_explicito apenas quando houver alegação de violação legal,
+contratual ou responsabilidade jurídica. Ameaça ou existência de processo deve
+ser representada somente pela menção externa "Ação judicial".
+Não há políticas recuperadas nesta etapa: evidencias deve ser sempre [].
+Nunca invente politica_id ou trecho_id.
+Não inclua nivel_geral, escalacao ou qualquer campo além dos especificados."""
 
 
 class BedrockClassifierProvider(ClassifierProvider):
@@ -56,7 +84,7 @@ class BedrockClassifierProvider(ClassifierProvider):
         self.guardrail_version = guardrail_version
         self._client = client or boto3.client("bedrock-runtime", region_name=region)
 
-    async def classify(self, text: str) -> ComplaintAnalysis:
+    async def classify(self, text: str) -> ProviderComplaintAnalysis:
         try:
             response = await asyncio.to_thread(
                 self._client.converse,
@@ -68,7 +96,7 @@ class BedrockClassifierProvider(ClassifierProvider):
                         "content": [{"text": f"Reclamação:\n{text}"}],
                     }
                 ],
-                inferenceConfig={"temperature": 0, "maxTokens": 500},
+                inferenceConfig={"temperature": 0, "maxTokens": 1500},
                 guardrailConfig={
                     "guardrailIdentifier": self.guardrail_id,
                     "guardrailVersion": self.guardrail_version,
@@ -87,7 +115,7 @@ class BedrockClassifierProvider(ClassifierProvider):
             content = response["output"]["message"]["content"]
             raw_text = next(item["text"] for item in content if "text" in item)
             payload = self._parse_json_object(raw_text)
-            return ComplaintAnalysis.model_validate(payload)
+            return ProviderComplaintAnalysis.model_validate(payload)
         except (KeyError, StopIteration, TypeError, json.JSONDecodeError, ValidationError) as exc:
             raise InvalidProviderResponseError() from exc
 

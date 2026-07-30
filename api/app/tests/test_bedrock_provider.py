@@ -1,3 +1,4 @@
+import json
 from unittest.mock import Mock
 
 import pytest
@@ -31,44 +32,71 @@ def _provider(client: Mock) -> BedrockClassifierProvider:
     )
 
 
+def _valid_analysis(**overrides: object) -> dict:
+    analysis = {
+        "categoria": "Fraude/Transação Não Reconhecida",
+        "produto": "Pix",
+        "sentimento": "Crítico",
+        "urgencia": "Alta",
+        "resumo": "Cliente relata uma transferência Pix não reconhecida.",
+        "risco": {
+            "fraude": "Alto",
+            "regulatorio": "Baixo",
+            "financeiro": "Alto",
+            "reputacional": "Baixo",
+            "privacidade": "Baixo",
+            "fatores_detectados": ["Transação não reconhecida"],
+            "evidencias": [],
+            "sinais_detectados": {
+                "risco_juridico_explicito": False,
+                "mencoes_externas": [],
+            },
+        },
+    }
+    analysis.update(overrides)
+    return analysis
+
+
 @pytest.mark.asyncio
 async def test_bedrock_validates_a_successful_response() -> None:
     client = Mock()
     client.converse.return_value = _response(
-        """{
-          "categoria": "Fraude/Transação Não Reconhecida",
-          "produto": "Pix",
-          "sentimento": "Crítico",
-          "urgencia": "Alta",
-          "resumo": "Cliente relata uma transferência Pix não reconhecida."
-        }"""
+        json.dumps(_valid_analysis(), ensure_ascii=False)
     )
     provider = _provider(client)
 
     result = await provider.classify("Não reconheço este Pix.")
 
     assert result.produto.value == "Pix"
+    assert result.risco.fraude.value == "Alto"
     client.converse.assert_called_once()
     assert client.converse.call_args.kwargs["guardrailConfig"] == {
         "guardrailIdentifier": GUARDRAIL_ID,
         "guardrailVersion": GUARDRAIL_VERSION,
         "trace": "enabled",
     }
+    assert client.converse.call_args.kwargs["inferenceConfig"] == {
+        "temperature": 0,
+        "maxTokens": 1500,
+    }
+    assert client.converse.call_args.kwargs["modelId"] == "test-model"
+    system_prompt = client.converse.call_args.kwargs["system"][0]["text"]
+    assert "evidencias deve ser sempre []" in system_prompt
+    assert "Não inclua nivel_geral, escalacao" in system_prompt
 
 
 @pytest.mark.asyncio
 async def test_bedrock_accepts_json_in_markdown_code_fence() -> None:
     client = Mock()
+    analysis = _valid_analysis(
+        categoria="Falha Operacional",
+        produto="Conta Corrente",
+        sentimento="Negativo",
+        urgencia="Média",
+        resumo="Cliente relata indisponibilidade na conta.",
+    )
     client.converse.return_value = _response(
-        """```json
-        {
-          "categoria": "Falha Operacional",
-          "produto": "Conta Corrente",
-          "sentimento": "Negativo",
-          "urgencia": "Média",
-          "resumo": "Cliente relata indisponibilidade na conta."
-        }
-        ```"""
+        f"```json\n{json.dumps(analysis, ensure_ascii=False)}\n```"
     )
     provider = _provider(client)
 
@@ -77,6 +105,19 @@ async def test_bedrock_accepts_json_in_markdown_code_fence() -> None:
     )
 
     assert result.categoria.value == "Falha Operacional"
+
+
+@pytest.mark.asyncio
+async def test_bedrock_rejects_backend_calculated_fields() -> None:
+    client = Mock()
+    analysis = _valid_analysis(escalacao={"necessaria": False})
+    client.converse.return_value = _response(
+        json.dumps(analysis, ensure_ascii=False)
+    )
+    provider = _provider(client)
+
+    with pytest.raises(InvalidProviderResponseError):
+        await provider.classify("Uma reclamação válida para análise.")
 
 
 @pytest.mark.asyncio
