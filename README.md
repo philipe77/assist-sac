@@ -77,20 +77,36 @@ curl -X POST http://localhost:8000/api/v1/complaints/analyze \
 
 ### Providers
 
-O provider `mock` é o padrão e funciona sem serviços externos. Ele usa regras
-determinísticas para gerar respostas válidas dentro da taxonomia do FinGuard.
+O provider `bedrock` é o padrão. Ele usa o Amazon Nova Lite e aplica o guardrail
+do FinGuard tanto à entrada quanto à saída. O provider `mock` continua disponível
+para desenvolvimento e testes isolados, selecionando
+`CLASSIFIER_PROVIDER=mock`.
 
-Para usar AWS Bedrock, altere `api/.env`:
+Configuração do AWS Bedrock em `api/.env`:
 
 ```dotenv
 CLASSIFIER_PROVIDER=bedrock
 AWS_REGION=us-east-1
-BEDROCK_MODEL_ID=seu-model-id
+BEDROCK_MODEL_ID=amazon.nova-lite-v1:0
+BEDROCK_GUARDRAIL_ID=gwn1vqw2xuuh
+BEDROCK_GUARDRAIL_VERSION=DRAFT
 ```
 
 As credenciais são obtidas pela cadeia padrão do `boto3`, como perfil local,
 variáveis de ambiente ou IAM Role. Quando Bedrock está selecionado, falhas são
 retornadas explicitamente; não há fallback silencioso para o Mock.
+
+Quando o guardrail bloqueia uma entrada ou saída, a API responde com status 422:
+
+```json
+{
+  "error": {
+    "code": "guardrail_intervened",
+    "message": "Não foi possível processar essa solicitação porque o conteúdo não atende às regras de segurança do FinGuard.",
+    "request_id": "550e8400-e29b-41d4-a716-446655440000"
+  }
+}
+```
 
 `CORS_ORIGINS` deve ser uma lista JSON:
 

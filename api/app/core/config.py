@@ -8,12 +8,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "FinGuard API"
     app_env: str = "development"
-    classifier_provider: Literal["mock", "bedrock"] = "mock"
+    classifier_provider: Literal["mock", "bedrock"] = "bedrock"
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173"]
     )
     aws_region: str = "us-east-1"
-    bedrock_model_id: str = ""
+    bedrock_model_id: str = "amazon.nova-lite-v1:0"
+    bedrock_guardrail_id: str = "gwn1vqw2xuuh"
+    bedrock_guardrail_version: str = "2"
 
     model_config = SettingsConfigDict(
         env_file=(".env", "api/.env"),
@@ -26,4 +28,3 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
-

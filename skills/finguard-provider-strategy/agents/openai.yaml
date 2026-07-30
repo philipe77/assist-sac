@@ -1,0 +1,4 @@
+interface:
+  display_name: "FinGuard Provider Strategy"
+  short_description: "Aplica o padrão Strategy do FinGuard"
+  default_prompt: "Use $finguard-provider-strategy para criar ou alterar um provider mantendo o padrão arquitetural do projeto."

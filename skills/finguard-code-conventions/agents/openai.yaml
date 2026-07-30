@@ -1,0 +1,4 @@
+interface:
+  display_name: "FinGuard Code Conventions"
+  short_description: "Gera código consistente com o FinGuard"
+  default_prompt: "Use $finguard-code-conventions para implementar esta mudança seguindo as convenções do projeto."

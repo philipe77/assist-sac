@@ -6,7 +6,11 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import ValidationError
 
-from app.core.errors import InvalidProviderResponseError, ProviderUnavailableError
+from app.core.errors import (
+    GuardrailInterventionError,
+    InvalidProviderResponseError,
+    ProviderUnavailableError,
+)
 from app.providers.base import ClassifierProvider
 from app.schemas.complaint import ComplaintAnalysis
 
@@ -34,13 +38,22 @@ class BedrockClassifierProvider(ClassifierProvider):
         *,
         region: str,
         model_id: str,
+        guardrail_id: str,
+        guardrail_version: str,
         client: Any | None = None,
     ) -> None:
         if not model_id:
             raise ProviderUnavailableError(
                 "BEDROCK_MODEL_ID deve ser configurado para usar o Bedrock."
             )
+        if not guardrail_id or not guardrail_version:
+            raise ProviderUnavailableError(
+                "BEDROCK_GUARDRAIL_ID e BEDROCK_GUARDRAIL_VERSION devem ser "
+                "configurados para usar o Bedrock."
+            )
         self.model_id = model_id
+        self.guardrail_id = guardrail_id
+        self.guardrail_version = guardrail_version
         self._client = client or boto3.client("bedrock-runtime", region_name=region)
 
     async def classify(self, text: str) -> ComplaintAnalysis:
@@ -56,17 +69,49 @@ class BedrockClassifierProvider(ClassifierProvider):
                     }
                 ],
                 inferenceConfig={"temperature": 0, "maxTokens": 500},
+                guardrailConfig={
+                    "guardrailIdentifier": self.guardrail_id,
+                    "guardrailVersion": self.guardrail_version,
+                    "trace": "enabled",
+                },
             )
         except (BotoCoreError, ClientError) as exc:
             raise ProviderUnavailableError(
                 "Não foi possível consultar o AWS Bedrock."
             ) from exc
 
+        if response.get("stopReason") == "guardrail_intervened":
+            raise GuardrailInterventionError(self._guardrail_message(response))
+
         try:
             content = response["output"]["message"]["content"]
             raw_text = next(item["text"] for item in content if "text" in item)
-            payload = json.loads(raw_text)
+            payload = self._parse_json_object(raw_text)
             return ComplaintAnalysis.model_validate(payload)
         except (KeyError, StopIteration, TypeError, json.JSONDecodeError, ValidationError) as exc:
             raise InvalidProviderResponseError() from exc
 
+    @staticmethod
+    def _parse_json_object(raw_text: str) -> dict[str, Any]:
+        start = raw_text.find("{")
+        end = raw_text.rfind("}")
+        if start == -1 or end < start:
+            raise json.JSONDecodeError("JSON object not found", raw_text, 0)
+        return json.loads(raw_text[start : end + 1])
+
+    @staticmethod
+    def _guardrail_message(response: dict[str, Any]) -> str:
+        default_message = (
+            "Não foi possível processar essa solicitação porque o conteúdo "
+            "não atende às regras de segurança do FinGuard."
+        )
+        try:
+            content = response["output"]["message"]["content"]
+            message = next(
+                item["text"].strip()
+                for item in content
+                if isinstance(item.get("text"), str) and item["text"].strip()
+            )
+            return message
+        except (KeyError, StopIteration, TypeError):
+            return default_message

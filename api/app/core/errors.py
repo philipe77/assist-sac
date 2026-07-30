@@ -25,6 +25,17 @@ class InvalidProviderResponseError(AppError):
         super().__init__("invalid_provider_response", message, 502)
 
 
+class GuardrailInterventionError(AppError):
+    def __init__(
+        self,
+        message: str = (
+            "Não foi possível processar essa solicitação porque o conteúdo "
+            "não atende às regras de segurança do FinGuard."
+        ),
+    ) -> None:
+        super().__init__("guardrail_intervened", message, 422)
+
+
 def _error_response(
     request: Request,
     *,
@@ -71,4 +82,3 @@ async def unhandled_error_handler(request: Request, exc: Exception) -> JSONRespo
         message="Não foi possível concluir a solicitação.",
         status_code=500,
     )
-

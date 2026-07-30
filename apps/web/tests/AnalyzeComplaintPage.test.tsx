@@ -4,6 +4,7 @@ import { act } from "react";
 
 import { AnalyzeComplaintPage } from "../src/pages/AnalyzeComplaintPage/AnalyzeComplaintPage";
 import { analyzeComplaint } from "../src/features/complaint-analysis/api/analyzeComplaint";
+import { ApiError } from "../src/shared/api/apiError";
 
 vi.mock("../src/features/complaint-analysis/api/analyzeComplaint", () => ({
   analyzeComplaint: vi.fn(),
@@ -73,5 +74,31 @@ describe("AnalyzeComplaintPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Não foi possível conectar à API",
     );
+  });
+
+  it("apresenta a mensagem quando o guardrail intervém", async () => {
+    mockedAnalyze.mockRejectedValue(
+      new ApiError(
+        "Não foi possível processar essa solicitação porque o conteúdo não atende às regras de segurança do FinGuard.",
+        "guardrail_intervened",
+        422,
+        "guardrail-request",
+      ),
+    );
+    const user = userEvent.setup();
+    render(<AnalyzeComplaintPage />);
+
+    await user.type(
+      screen.getByLabelText("Texto da reclamação"),
+      "Sua piranha, me devolve o dinheiro filha da puta safada",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Analisar reclamação" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível processar essa solicitação porque o conteúdo não atende às regras de segurança do FinGuard.",
+    );
+    expect(screen.queryByText("Análise concluída")).not.toBeInTheDocument();
   });
 });

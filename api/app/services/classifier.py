@@ -32,8 +32,9 @@ def build_classifier(settings: Settings) -> ClassifierService:
         provider: ClassifierProvider = BedrockClassifierProvider(
             region=settings.aws_region,
             model_id=settings.bedrock_model_id,
+            guardrail_id=settings.bedrock_guardrail_id,
+            guardrail_version=settings.bedrock_guardrail_version,
         )
     else:
         provider = MockClassifierProvider()
     return ClassifierService(provider)
-
