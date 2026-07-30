@@ -62,8 +62,8 @@ export function EscalationPanel({ decision }: EscalationPanelProps) {
         <h4 className="text-xs font-bold text-slate-700">Motivos</h4>
         {decision.motivos.length > 0 ? (
           <ul className="mt-2 space-y-1.5 text-xs text-slate-600">
-            {decision.motivos.map((reason) => (
-              <li key={reason} className="flex gap-2">
+            {decision.motivos.map((reason, index) => (
+              <li key={`${index}:${reason}`} className="flex gap-2">
                 <span aria-hidden="true" className="text-emerald-600">
                   •
                 </span>

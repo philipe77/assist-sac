@@ -8,7 +8,6 @@ from app.schemas.complaint import (
     EscalationReason,
     EscalationRule,
     ExternalMention,
-    ProviderComplaintAnalysis,
     RiskAnalysis,
     RiskAssessment,
     RiskSignals,
@@ -25,13 +24,6 @@ def _assessment(**overrides: object) -> RiskAssessment:
         "reputacional": RiskLevel.BAIXO,
         "privacidade": RiskLevel.BAIXO,
         "fatores_detectados": [],
-        "evidencias": [
-            {
-                "politica_id": "POL-001",
-                "trecho_id": "POL-001#chunk-01",
-                "justificativa": "Política aplicável ao caso.",
-            }
-        ],
         "sinais_detectados": RiskSignals(
             risco_juridico_explicito=False,
             mencoes_externas=[],
@@ -41,10 +33,23 @@ def _assessment(**overrides: object) -> RiskAssessment:
     return RiskAssessment.model_validate(values)
 
 
-def _risk(**overrides: object) -> RiskAnalysis:
+def _risk(
+    *,
+    evidencias: list[dict[str, str]] | None = None,
+    **overrides: object,
+) -> RiskAnalysis:
     assessment = _assessment(**overrides)
+    if evidencias is None:
+        evidencias = [
+            {
+                "politica_id": "POL-001",
+                "trecho_id": "POL-001#chunk-01",
+                "justificativa": "Política aplicável ao caso.",
+            }
+        ]
     return RiskAnalysis(
         **assessment.model_dump(),
+        evidencias=evidencias,
         nivel_geral=calculate_overall_risk(assessment),
     )
 
@@ -296,19 +301,11 @@ def test_escalation_decision_rejects_free_decision_values() -> None:
 
 def test_provider_contract_rejects_backend_decision_fields() -> None:
     payload = {
-        "categoria": "Atendimento",
-        "produto": "Outros",
-        "sentimento": "Neutro",
-        "urgencia": "Baixa",
-        "resumo": "Cliente solicita informações sobre atendimento.",
-        "risco": {
-            **_assessment().model_dump(mode="json"),
-            "nivel_geral": "Baixo",
-        },
-        "escalacao": {
-            "necessaria": False,
-        },
+        **_assessment().model_dump(mode="json"),
+        "evidencias": [],
+        "nivel_geral": "Baixo",
+        "escalacao": {"necessaria": False},
     }
 
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-        ProviderComplaintAnalysis.model_validate(payload)
+        RiskAssessment.model_validate(payload)

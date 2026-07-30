@@ -2,3 +2,4 @@ fastapi==0.115.12
 uvicorn[standard]==0.34.3
 pydantic-settings==2.9.1
 boto3==1.43.58
+langgraph==1.2.9

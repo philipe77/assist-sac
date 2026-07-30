@@ -34,7 +34,7 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
           <div>
             <h2 className="font-extrabold text-slate-950">Análise concluída</h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              A reclamação foi classificada e está pronta para triagem.
+              A reclamação foi avaliada e está pronta para encaminhamento.
             </p>
           </div>
         </div>

@@ -77,17 +77,37 @@ curl -X POST http://localhost:8000/api/v1/complaints/analyze \
 
 ### Providers
 
-O provider `bedrock` é o padrão. Ele usa o Amazon Nova Lite para triar a
-reclamação, avaliar cinco dimensões de risco e identificar sinais estruturados.
-O guardrail do FinGuard é aplicado tanto à entrada quanto à saída. O provider
-`mock` continua disponível para desenvolvimento e testes isolados, selecionando
+O provider `bedrock` é o padrão. Ele usa o Amazon Nova Lite em chamadas
+independentes para os agentes de triagem e risco. O guardrail do FinGuard é
+aplicado tanto à entrada quanto à saída de cada chamada. O provider `mock`
+continua disponível para desenvolvimento e testes isolados, selecionando
 `CLASSIFIER_PROVIDER=mock`.
 
 O modelo não decide a escalação. O backend recalcula o risco geral pelo maior
-nível entre as dimensões e aplica uma matriz determinística. Como o MVP ainda
-não possui RAG, os providers retornam `evidencias: []`; a ausência de política
-aplicável gera revisão humana normal pela regra `ESC-007`, salvo quando uma
-regra de maior prioridade já tiver sido acionada.
+nível entre as dimensões e aplica uma matriz determinística.
+
+### Orquestração LangGraph
+
+Cada análise executa um `StateGraph` compilado e reutilizável:
+
+```text
+START
+  → triage_agent
+  → risk_agent
+  → policy_agent
+  → decision_engine
+  → END
+```
+
+- `triage_agent`: classifica categoria, produto, sentimento, urgência e resumo.
+- `risk_agent`: avalia as cinco dimensões, fatores e sinais estruturados.
+- `policy_agent`: ponto de extensão para o RAG; no MVP retorna `evidencias: []`.
+- `decision_engine`: calcula `nivel_geral` e aplica as regras ESC-001 a ESC-008.
+
+O grafo mantém estado apenas durante a requisição e não usa checkpointer ou
+memória persistente. A ausência de política aplicável gera revisão humana normal
+pela regra `ESC-007`, salvo quando uma regra de maior prioridade já tiver sido
+acionada.
 
 Configuração do AWS Bedrock em `api/.env`:
 

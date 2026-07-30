@@ -4,6 +4,7 @@ import { act } from "react";
 
 import { AnalyzeComplaintPage } from "../src/pages/AnalyzeComplaintPage/AnalyzeComplaintPage";
 import { analyzeComplaint } from "../src/features/complaint-analysis/api/analyzeComplaint";
+import type { ComplaintAnalysisResponse } from "../src/features/complaint-analysis/types/complaintAnalysis.types";
 import { ApiError } from "../src/shared/api/apiError";
 
 vi.mock("../src/features/complaint-analysis/api/analyzeComplaint", () => ({
@@ -14,13 +15,35 @@ const mockedAnalyze = vi.mocked(analyzeComplaint);
 
 describe("AnalyzeComplaintPage", () => {
   it("percorre o fluxo de carregamento e sucesso", async () => {
-    const response = {
+    const response: ComplaintAnalysisResponse = {
       analysis: {
         categoria: "Falha Operacional",
         produto: "Pix",
         sentimento: "Negativo",
         urgencia: "Alta",
         resumo: "Cliente relata indisponibilidade no Pix.",
+        risco: {
+          fraude: "Baixo",
+          regulatorio: "Baixo",
+          financeiro: "Baixo",
+          reputacional: "Baixo",
+          privacidade: "Baixo",
+          fatores_detectados: [],
+          evidencias: [],
+          sinais_detectados: {
+            risco_juridico_explicito: false,
+            mencoes_externas: [],
+          },
+          nivel_geral: "Baixo",
+        },
+        escalacao: {
+          necessaria: true,
+          nivel: "Normal",
+          destino: "Atendimento Especializado",
+          motivos: ["Ausência de política aplicável"],
+          regra_acionada: "ESC-007",
+          revisao_humana: true,
+        },
       },
       metadata: {
         request_id: "request-123",
@@ -56,6 +79,7 @@ describe("AnalyzeComplaintPage", () => {
       expect(screen.getByText("Análise concluída")).toBeInTheDocument(),
     );
     expect(screen.getByText("Falha Operacional")).toBeInTheDocument();
+    expect(screen.getByText("ESC-007")).toBeInTheDocument();
   });
 
   it("apresenta falhas da API", async () => {

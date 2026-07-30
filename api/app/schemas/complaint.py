@@ -136,16 +136,12 @@ class RiskAssessment(BaseModel):
     reputacional: RiskLevel
     privacidade: RiskLevel
     fatores_detectados: list[str]
-    evidencias: list[RiskEvidence]
     sinais_detectados: RiskSignals
 
 
 class RiskAnalysis(RiskAssessment):
+    evidencias: list[RiskEvidence]
     nivel_geral: RiskLevel
-
-
-class ProviderComplaintAnalysis(ComplaintTriage):
-    risco: RiskAssessment
 
 
 class EscalationDecision(BaseModel):

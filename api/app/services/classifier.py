@@ -6,32 +6,22 @@ from app.providers.bedrock import BedrockClassifierProvider
 from app.providers.mock import MockClassifierProvider
 from app.schemas.complaint import (
     AnalysisMetadata,
-    ComplaintAnalysis,
     ComplaintResponse,
-    RiskAnalysis,
 )
-from app.services.risk_engine import calculate_overall_risk, decide_escalation
+from app.services.workflow import ComplaintWorkflow
 
 
 class ClassifierService:
     def __init__(self, provider: ClassifierProvider) -> None:
         self.provider = provider
+        self.workflow = ComplaintWorkflow(provider)
 
     @property
     def provider_name(self) -> str:
         return self.provider.name
 
     async def analyze(self, text: str, request_id: str) -> ComplaintResponse:
-        provider_analysis = await self.provider.classify(text)
-        risk = RiskAnalysis(
-            **provider_analysis.risco.model_dump(),
-            nivel_geral=calculate_overall_risk(provider_analysis.risco),
-        )
-        analysis = ComplaintAnalysis(
-            **provider_analysis.model_dump(exclude={"risco"}),
-            risco=risk,
-            escalacao=decide_escalation(risk),
-        )
+        analysis = await self.workflow.run(text)
         return ComplaintResponse(
             analysis=analysis,
             metadata=AnalysisMetadata(

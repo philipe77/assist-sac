@@ -75,9 +75,9 @@ export function RiskAnalysisPanel({ risk }: RiskAnalysisPanelProps) {
         <h4 className="text-xs font-bold text-slate-700">Fatores detectados</h4>
         {risk.fatores_detectados.length > 0 ? (
           <ul className="mt-2 flex flex-wrap gap-2">
-            {risk.fatores_detectados.map((factor) => (
+            {risk.fatores_detectados.map((factor, index) => (
               <li
-                key={factor}
+                key={`${index}:${factor}`}
                 className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"
               >
                 {factor}
@@ -98,8 +98,8 @@ export function RiskAnalysisPanel({ risk }: RiskAnalysisPanelProps) {
             {risk.sinais_detectados.risco_juridico_explicito && (
               <li>Risco jurídico explícito</li>
             )}
-            {risk.sinais_detectados.mencoes_externas.map((mention) => (
-              <li key={mention}>Menção externa: {mention}</li>
+            {risk.sinais_detectados.mencoes_externas.map((mention, index) => (
+              <li key={`${index}:${mention}`}>Menção externa: {mention}</li>
             ))}
           </ul>
         ) : (
@@ -115,9 +115,9 @@ export function RiskAnalysisPanel({ risk }: RiskAnalysisPanelProps) {
         </h4>
         {risk.evidencias.length > 0 ? (
           <ul className="mt-2 space-y-2">
-            {risk.evidencias.map((evidence) => (
+            {risk.evidencias.map((evidence, index) => (
               <li
-                key={`${evidence.politica_id}:${evidence.trecho_id}`}
+                key={`${index}:${evidence.politica_id}:${evidence.trecho_id}`}
                 className="rounded-lg border border-slate-200 bg-slate-50 p-3"
               >
                 <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-slate-500">

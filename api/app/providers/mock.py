@@ -4,9 +4,9 @@ import unicodedata
 from app.providers.base import ClassifierProvider
 from app.schemas.complaint import (
     Categoria,
+    ComplaintTriage,
     ExternalMention,
     Produto,
-    ProviderComplaintAnalysis,
     RiskAssessment,
     RiskLevel,
     RiskSignals,
@@ -28,16 +28,23 @@ def _contains(text: str, *terms: str) -> bool:
 class MockClassifierProvider(ClassifierProvider):
     name = "mock"
 
-    async def classify(self, text: str) -> ProviderComplaintAnalysis:
+    async def triage(self, text: str) -> ComplaintTriage:
         normalized = _normalize(text)
-        return ProviderComplaintAnalysis(
+        return ComplaintTriage(
             categoria=self._category(normalized),
             produto=self._product(normalized),
             sentimento=self._sentiment(normalized),
             urgencia=self._urgency(normalized),
             resumo=self._summary(text),
-            risco=self._risk(normalized),
         )
+
+    async def assess_risk(
+        self,
+        text: str,
+        triage: ComplaintTriage,
+    ) -> RiskAssessment:
+        _ = triage
+        return self._risk(_normalize(text))
 
     @staticmethod
     def _category(text: str) -> Categoria:
@@ -242,7 +249,6 @@ class MockClassifierProvider(ClassifierProvider):
             ),
             privacidade=privacy_level,
             fatores_detectados=factors,
-            evidencias=[],
             sinais_detectados=RiskSignals(
                 risco_juridico_explicito=explicit_legal_risk,
                 mencoes_externas=external_mentions,

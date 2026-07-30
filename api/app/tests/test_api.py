@@ -103,14 +103,14 @@ async def test_returns_standard_json_when_guardrail_intervenes(
     client: AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def blocked_classification(_: str):
+    async def blocked_triage(_: str):
         raise GuardrailInterventionError()
 
     app = client._transport.app
     monkeypatch.setattr(
         app.state.classifier.provider,
-        "classify",
-        blocked_classification,
+        "triage",
+        blocked_triage,
     )
 
     response = await client.post(
